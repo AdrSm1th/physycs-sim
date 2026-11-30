@@ -4,6 +4,7 @@
 #include <SFML/Graphics.hpp>
 #include <algorithm>
 #include <variant>
+#include <filesystem>
 
 #include "Body.h"
 #include "CollisionTests.h"
@@ -22,6 +23,8 @@ int WinMain() {
     Renderer renderer(1280, 720, "physics simulator", 60);
     sf::Clock clock;
     float smoothedFps = 0;
+
+    std::filesystem::create_directories("saves");
 
     World world;
     world.gravity = {0, 500};

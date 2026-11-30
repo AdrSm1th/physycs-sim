@@ -64,6 +64,9 @@ class Renderer {
     BodyForCreate bodyForCreate;
     bool selected = false;
     int shapeId = 0;
+    char sceneNameSave[100] = {};
+    char sceneNameLoad[100] = {};
+    std::string errorMessage;
 
     void updateSceneView();
 };

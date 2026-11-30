@@ -1,11 +1,16 @@
 #include "World.h"
 
 #include <algorithm>
+#include <fstream>
+#include <nlohmann/json.hpp>
+#include <stdexcept>
 #include <variant>
 
 #include "Body.h"
 #include "Collision.h"
 #include "PhysycsMath.h"
+
+using json = nlohmann::json;
 
 constexpr float SLOP = 0.5f;  // защита от дрожания (когда тело будет стоять на
                               // полу, без этого параметра будет дрожание)
@@ -243,7 +248,8 @@ void World::resolveContact(Manifold& contact) {
         }
 
         if (kn > 0) {
-            float deltaNormalImpulse = (contactPoint.targetNormalVelocity - vn) / kn;
+            float deltaNormalImpulse =
+                (contactPoint.targetNormalVelocity - vn) / kn;
             float oldNI = contactPoint.normalImpulse;
             float newNI = std::max(0.0f, oldNI + deltaNormalImpulse);
             deltaNormalImpulse = newNI - oldNI;
@@ -322,4 +328,119 @@ void World::removeBody(int index) {
 
     selectedBodyIndex = -1;
     contacts.clear();
+}
+
+void World::save(const std::string& path) const {
+    json scene = json::object();
+    scene["gravity"]["x"] = gravity.x;
+    scene["gravity"]["y"] = gravity.y;
+
+    scene["bodies"] = json::array();
+    for (const Body& body : bodies) {
+        auto* c = std::get_if<CircleShape>(&body.shape);
+        auto* b = std::get_if<BoxShape>(&body.shape);
+
+        json item = json::object();
+        item["angle"] = body.angleOfRotation;
+        item["angularV"] = body.angularVelocity;
+        item["color"]["r"] = body.color.r;
+        item["color"]["g"] = body.color.g;
+        item["color"]["b"] = body.color.b;
+        item["color"]["a"] = body.color.a;
+        item["m"] = body.mass;
+        item["v"]["x"] = body.velocity.x;
+        item["v"]["y"] = body.velocity.y;
+        item["restitution"] = body.restitution;
+        item["friction"] = body.friction;
+        item["pos"]["x"] = body.position.x;
+        item["pos"]["y"] = body.position.y;
+
+        if (c) {
+            item["shape"] = "circle";
+            item["r"] = c->radius;
+        } else if (b) {
+            item["shape"] = "box";
+            item["he"]["x"] = b->halfExtents.x;
+            item["he"]["y"] = b->halfExtents.y;
+        }
+
+        scene["bodies"].push_back(item);
+    }
+
+    std::ofstream file(path);
+    if (!file.is_open()) {
+        throw std::runtime_error("Cannot open scene file");
+    }
+
+    file << scene.dump(4);
+    if (!file) {
+        throw std::runtime_error("Cannot write scene file");
+    }
+
+    file.close();
+}
+
+void World::load(const std::string& path) {
+    std::vector<Body> loadedBodies;
+    Vec2 loadedGravity;
+
+    std::ifstream file(path);
+    if (!file.is_open()) {
+        throw std::runtime_error("Cannot open scene file");
+    }
+
+    json data;
+    file >> data;
+
+    loadedGravity.x = data.at("gravity").at("x").get<float>();
+    loadedGravity.y = data.at("gravity").at("y").get<float>();
+
+    const json& bodiesJson = data.at("bodies");
+    loadedBodies.reserve(bodiesJson.size());
+    if (!bodiesJson.is_array()) {
+        throw std::runtime_error("bodies must be an array");
+    }
+
+    for (const json& bodyJson : bodiesJson) {
+        Body body;
+        body.position.x = bodyJson.at("pos").at("x").get<float>();
+        body.position.y = bodyJson.at("pos").at("y").get<float>();
+
+        body.angleOfRotation = bodyJson.at("angle").get<float>();
+        body.angularVelocity = bodyJson.at("angularV").get<float>();
+
+        body.velocity.x = bodyJson.at("v").at("x").get<float>();
+        body.velocity.y = bodyJson.at("v").at("y").get<float>();
+
+        body.color.a = bodyJson.at("color").at("a").get<std::uint8_t>();
+        body.color.r = bodyJson.at("color").at("r").get<std::uint8_t>();
+        body.color.g = bodyJson.at("color").at("g").get<std::uint8_t>();
+        body.color.b = bodyJson.at("color").at("b").get<std::uint8_t>();
+
+        body.friction = bodyJson.at("friction").get<float>();
+        body.restitution = bodyJson.at("restitution").get<float>();
+
+        std::string shapeTxt = bodyJson.at("shape").get<std::string>();
+        if (shapeTxt == "circle") {
+            float radius = bodyJson.at("r").get<float>();
+            body.shape = CircleShape(radius);
+        } else if (shapeTxt == "box") {
+            float heX = bodyJson.at("he").at("x").get<float>();
+            float heY = bodyJson.at("he").at("y").get<float>();
+            body.shape = BoxShape({heX, heY});
+        } else {
+            throw std::runtime_error("Unknown body shape");
+        }
+
+        float mass = bodyJson.at("m").get<float>();
+        body.setMass(mass);
+
+        loadedBodies.push_back(body);
+    }
+
+    file.close();
+
+    bodies = loadedBodies;
+    gravity = loadedGravity;
+    selectedBodyIndex = -1;
 }

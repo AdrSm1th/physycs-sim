@@ -5,6 +5,7 @@
 
 #include <SFML/OpenGL.hpp>
 #include <algorithm>
+#include <stdexcept>
 #include <variant>
 
 Renderer::Renderer(unsigned int width, unsigned int height,
@@ -262,7 +263,10 @@ void Renderer::drawImGuiPanel(bool &pause, bool &debugDraw, World &world,
 
         ImGui::Checkbox("Debug draw", &debugDraw);
 
-        ImGui::SliderFloat("Gravity Y", &world.gravity.y, -1000.0f, 1000.0f);
+        ImGui::InputFloat("Gravity Y", &world.gravity.y, 10.0f, 100.0f, "%.0f");
+        world.gravity.y = std::clamp(world.gravity.y, -2000.0f, 2000.0f);
+        ImGui::InputFloat("Gravity X", &world.gravity.x, 10.0f, 100.0f, "%.0f");
+        world.gravity.x = std::clamp(world.gravity.x, -2000.0f, 2000.0f);
 
         ImGui::Separator();
 
@@ -307,7 +311,6 @@ void Renderer::drawImGuiPanel(bool &pause, bool &debugDraw, World &world,
                                   "%.1f");
                 bodyForCreate.height = std::max(1.0f, bodyForCreate.height);
 
-
                 ImGui::InputFloat("Width", &bodyForCreate.width, 1.0f, 5.0f,
                                   "%.1f");
                 bodyForCreate.width = std::max(1.0f, bodyForCreate.width);
@@ -317,7 +320,44 @@ void Renderer::drawImGuiPanel(bool &pause, bool &debugDraw, World &world,
             }
             ImGui::Separator();
         }
+
+        ImGui::InputText("Scene name for save", sceneNameSave, 100);
+        std::string pathSave = "saves/";
+        pathSave += sceneNameSave;
+        pathSave += ".json";
+
+        if (ImGui::Button("Save")) {
+            try {
+                world.save(pathSave);
+                errorMessage.clear();
+            } catch (const std::exception &error) {
+                errorMessage = std::string("Saving failed: ") + error.what();
+            }
+        }
+        ImGui::Separator();
+
+        ImGui::InputText("Scene name for load", sceneNameLoad, 100);
+        std::string pathLoad = "saves/";
+        pathLoad += sceneNameLoad;
+        pathLoad += ".json";
+        if (ImGui::Button("Load")) {
+            try {
+                world.load(pathLoad);
+                errorMessage.clear();
+            } catch (const std::exception &error) {
+                errorMessage = std::string("Load failed: ") + error.what();
+            }
+        }
+        ImGui::Separator();
+
+        if (!errorMessage.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text,
+                                  ImVec4(1.0f, 0.2f, 0.2f, 1.0f));
+            ImGui::TextWrapped("%s", errorMessage.c_str());
+            ImGui::PopStyleColor();
+        }
     }
+
     ImGui::End();
 }
 

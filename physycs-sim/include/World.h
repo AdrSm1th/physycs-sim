@@ -19,7 +19,9 @@ struct World {
     float kineticEnergy() const;
     bool containsPoint(int bodyIdx, Vec2 point) const;
     void removeBody(int index);
+    void save(const std::string& path) const;
+    void load(const std::string& path);
 
-    private:
+   private:
     void stepInternal(float dt);
 };
