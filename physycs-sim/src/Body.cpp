@@ -99,3 +99,9 @@ void Body::updateMass() {
 
     invMomentOfInertia = momentOfInertia != 0 ? 1 / momentOfInertia : 0;
 }
+
+void Body::setColor(const float newColor[3]) {
+    color.r = static_cast<std::uint8_t>(newColor[0] * 255.0f);
+    color.g = static_cast<std::uint8_t>(newColor[1] * 255.0f);
+    color.b = static_cast<std::uint8_t>(newColor[2] * 255.0f);
+}

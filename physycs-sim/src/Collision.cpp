@@ -7,6 +7,7 @@
 
 namespace Collision {
 bool circleCircle(const Body& a, const Body& b, Manifold& m) {
+    m = Manifold{};
     auto* ra = std::get_if<CircleShape>(&a.shape);
     auto* rb = std::get_if<CircleShape>(&b.shape);
     assert(ra && rb && "circleCircle called with non-circle body");
@@ -88,6 +89,7 @@ bool circleBoxImpl(Vec2 posA, float radius, Vec2 halfExterns, Manifold& m) {
 }
 
 bool circleBox(const Body& a, const Body& b, Manifold& m) {
+    m = Manifold{};
     auto* ca = std::get_if<CircleShape>(&a.shape);
     auto* cb = std::get_if<CircleShape>(&b.shape);
     auto* ba = std::get_if<BoxShape>(&a.shape);
@@ -149,6 +151,7 @@ bool cut(Vec2 &z1, Vec2 &z2, float &x1, float &x2, float hTR) {
 }
 
 bool boxBox(const Body& a, const Body& b, Manifold& m) {
+    m = Manifold{};
     auto* ca = std::get_if<BoxShape>(&a.shape);
     auto* cb = std::get_if<BoxShape>(&b.shape);
 

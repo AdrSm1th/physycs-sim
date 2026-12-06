@@ -3,8 +3,8 @@
 
 #include <SFML/Graphics.hpp>
 #include <algorithm>
-#include <variant>
 #include <filesystem>
+#include <variant>
 
 #include "Body.h"
 #include "CollisionTests.h"
@@ -36,8 +36,12 @@ int WinMain() {
 
     bool debugDraw = false;
     bool pause = false;
+    bool grid = false;
 
     bool isAiming = false;  // режим прицеивания при создании тела
+    int draggedBodyIndex = -1;
+    Vec2 dragOffset{};
+
     Vec2 aimStartPos;
     while (renderer.isOpen()) {
         Input in = renderer.pollEvent();
@@ -50,30 +54,19 @@ int WinMain() {
             pause = !pause;
         }
 
+        if (in.toggleGtid) {
+            grid = !grid;
+        }
+
+        if (in.toggleUI) {
+            renderer.showUI = !renderer.showUI;
+        }
+
         if (in.reset) {
             world.reset();
         }
 
         const bool canUseScene = renderer.isMouseInScene();
-
-        if (in.mousePressed && canUseScene && renderer.IsSelect()) {
-            isAiming = true;
-            aimStartPos = in.mouseWorldPos;
-        }
-
-        if (in.mouseReleased) {
-            if (isAiming && canUseScene) {
-                Body newBody = renderer.GetBodyForCreate();
-                newBody.position = aimStartPos;
-
-                const Vec2 dragVec = in.mouseWorldPos - aimStartPos;
-                newBody.velocity = dragVec * 2.0f;
-
-                world.addBody(newBody);
-            }
-
-            isAiming = false;
-        }
 
         if (canUseScene && in.selectQuery) {
             world.selectedBodyIndex = -1;
@@ -88,6 +81,65 @@ int WinMain() {
                 }
             }
         }
+
+        if (!pause || draggedBodyIndex != world.selectedBodyIndex) {
+            draggedBodyIndex = -1;
+        }
+
+        if (in.mousePressed && canUseScene) {
+            const int idx = world.selectedBodyIndex;
+
+            if (pause && idx >= 0 &&
+                world.containsPoint(idx, in.mouseWorldPos)) {
+                draggedBodyIndex = idx;
+                dragOffset = in.mouseWorldPos - world.bodies[idx].position;
+                isAiming = false;
+            } else if (renderer.IsSelect()) {
+                isAiming = true;
+                aimStartPos = in.mouseWorldPos;
+            }
+        }
+
+        if (isAiming && in.rotationE) {
+            renderer.rotE();
+        }
+
+        if (isAiming && in.rotationQ) {
+            renderer.rotQ();
+        }
+
+        if (draggedBodyIndex >= 0 && canUseScene) {
+            world.bodies[draggedBodyIndex].position =
+                in.mouseWorldPos - dragOffset;
+
+            if (in.rotationE) {
+                world.bodies[draggedBodyIndex].angleOfRotation += 0.05f;
+            }
+
+            if (in.rotationQ) {
+                world.bodies[draggedBodyIndex].angleOfRotation -= 0.05f;
+            }
+        }
+
+        if (in.mouseReleased) {
+            if (isAiming && canUseScene) {
+                Body newBody = renderer.GetBodyForCreate();
+                newBody.position = aimStartPos;
+
+                const Vec2 dragVec = in.mouseWorldPos - aimStartPos;
+                newBody.velocity = dragVec * 2.0f;
+
+                world.addBody(newBody);
+            }
+
+            draggedBodyIndex = -1;
+            isAiming = false;
+        }
+
+        // if (pause && draggedBodyIndex != 1) {
+        //     world.bodies[draggedBodyIndex].position =
+        //         in.mouseWorldPos - dragOffset;
+        // }
 
         sf::Time elapsed = clock.restart();
         if (elapsed.asMicroseconds() <= 0) {
@@ -120,13 +172,22 @@ int WinMain() {
 
         renderer.beginFrame(elapsed);
 
-        renderer.drawImGuiPanel(pause, debugDraw, world, FIXED_DT);
-        Body *selectedBody = world.selectedBodyIndex != -1
-                                 ? &world.bodies[world.selectedBodyIndex]
-                                 : nullptr;
-        if (renderer.drawBodyInspector(selectedBody)) {
-            world.removeBody(world.selectedBodyIndex);
-            selectedBody = nullptr;
+        if (renderer.showUI) {
+            renderer.drawImGuiPanel(pause, debugDraw, world, grid, FIXED_DT);
+            Body *selectedBody = world.selectedBodyIndex != -1
+                                     ? &world.bodies[world.selectedBodyIndex]
+                                     : nullptr;
+            if (renderer.drawBodyInspector(selectedBody)) {
+                world.removeBody(world.selectedBodyIndex);
+                selectedBody = nullptr;
+            }
+            renderer.drawStatPanel(smoothedFps, world.bodies.size(),
+                                   world.contacts.size(),
+                                   world.kineticEnergy());
+        }
+
+        if (grid) {
+            renderer.drawGrid();
         }
 
         if (isAiming) {
@@ -146,16 +207,19 @@ int WinMain() {
                                sf::Color::Green);
         }
 
-        for (Body &body : world.bodies) {
+        for (int i = 0; i < world.bodies.size(); i++) {
+            const Body &body = world.bodies[i];
+            const bool highlighted = i == world.selectedBodyIndex;
             std::visit(
                 [&](auto &&arg) {
                     using T = std::decay_t<decltype(arg)>;
                     if constexpr (std::is_same_v<T, CircleShape>) {
                         renderer.drawCircle(body.position, arg.radius,
-                                            body.color);
+                                            body.color, highlighted);
                     } else if constexpr (std::is_same_v<T, BoxShape>) {
                         renderer.drawBox(body.position, arg.halfExtents,
-                                         body.color, body.angleOfRotation);
+                                         body.color, body.angleOfRotation,
+                                         highlighted);
                     }
                 },
                 body.shape);
@@ -213,9 +277,6 @@ int WinMain() {
                 }
             }
         }
-
-        renderer.debugDrawText(smoothedFps, world.bodies.size(),
-                               world.contacts.size(), world.kineticEnergy());
 
         renderer.endFrame();
     }

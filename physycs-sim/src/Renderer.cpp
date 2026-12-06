@@ -5,6 +5,7 @@
 
 #include <SFML/OpenGL.hpp>
 #include <algorithm>
+#include <numbers>
 #include <stdexcept>
 #include <variant>
 
@@ -23,6 +24,8 @@ Renderer::Renderer(unsigned int width, unsigned int height,
     if (!font.openFromFile("assets/Insight Sans SSi.ttf")) {
         throw std::runtime_error("Font not loaded");
     }
+
+    setupImGuiStyle();
 }
 
 Renderer::~Renderer() { ImGui::SFML::Shutdown(); }
@@ -55,6 +58,22 @@ Input Renderer::pollEvent() {
 
                 case sf::Keyboard::Key::N:
                     in.stepOnce = true;
+                    break;
+
+                case sf::Keyboard::Key::G:
+                    in.toggleGtid = true;
+                    break;
+
+                case sf::Keyboard::Key::Q:
+                    in.rotationQ = true;
+                    break;
+
+                case sf::Keyboard::Key::E:
+                    in.rotationE = true;
+                    break;
+
+                case sf::Keyboard::Key::Tab:
+                    in.toggleUI = true;
                     break;
             }
         }
@@ -89,24 +108,33 @@ void Renderer::beginFrame(sf::Time elapsed) {
     window.setView(sceneView);
 }
 
-void Renderer::drawCircle(Vec2 pos, float radius, sf::Color color) {
+void Renderer::drawCircle(Vec2 pos, float radius, sf::Color color,
+                          bool highlighted) {
     sf::CircleShape shape(radius);
     shape.setOrigin(
         {radius, radius});  // Установка позиции отрисовки в центр круга
     shape.setPosition(
         {pos.x, pos.y});  // Позиция круга в глобальных координатах
     shape.setFillColor(color);
+    if (highlighted) {
+        shape.setOutlineColor(sf::Color(90, 190, 255));
+        shape.setOutlineThickness(highlightSize);
+    }
     window.draw(shape);
 }
 
-void Renderer::drawBox(Vec2 pos, Vec2 halfExterns, sf::Color color,
-                       float angle) {
+void Renderer::drawBox(Vec2 pos, Vec2 halfExterns, sf::Color color, float angle,
+                       bool highlighted) {
     sf::RectangleShape box;
     box.setSize({halfExterns.x * 2.f, halfExterns.y * 2.f});
     box.setOrigin({halfExterns.x, halfExterns.y});
     box.setPosition({pos.x, pos.y});
     box.setRotation(sf::radians(angle));
     box.setFillColor(color);
+    if (highlighted) {
+        box.setOutlineColor(sf::Color::Blue);
+        box.setOutlineThickness(highlightSize);
+    }
     window.draw(box);
 }
 
@@ -160,36 +188,29 @@ Vec2 Renderer::getMouseWorldPos() {
     return Vec2(mousePosCoord.x, mousePosCoord.y);
 }
 
-void Renderer::debugDrawText(float FPS, int bodiesCount, int contatctCount,
-                             float energy) {
-    const float x = 30.0f;
-    const float y = 20.0f;
-    const float h = 30.0f;
+void Renderer::drawGrid() {
+    const sf::Color gridColor(40, 45, 54);
 
-    std::string textstr = "FPS: ";
-    textstr += std::to_string(FPS);
-    sf::Text text(font, textstr, 18);
-    text.setFillColor(sf::Color::White);
-    text.setPosition({x, y});
-    window.draw(text);
+    sf::Vector2f size = sceneView.getSize();
+    sf::Vector2f center = sceneView.getCenter();
 
-    textstr = "Bodies: ";
-    textstr += std::to_string(bodiesCount);
-    text.setString(textstr);
-    text.setPosition({x, y + h * 1});
-    window.draw(text);
+    float left = center.x - size.x / 2.0f;
+    float right = center.x + size.x / 2.0f;
+    float top = center.y - size.y / 2.0f;
+    float bottom = center.y + size.y / 2.0f;
 
-    textstr = "Contacts: ";
-    textstr += std::to_string(contatctCount);
-    text.setString(textstr);
-    text.setPosition({x, y + h * 2});
-    window.draw(text);
+    float startX = std::floor(left / cellSize) * cellSize;
+    float startY = std::floor(top / cellSize) * cellSize;
 
-    textstr = "Energy: ";
-    textstr += std::to_string(energy);
-    text.setString(textstr);
-    text.setPosition({x, y + h * 3});
-    window.draw(text);
+    // Вертикальные линии
+    for (float x = startX; x <= right; x += cellSize) {
+        drawLine({x, top}, {x, bottom}, gridColor);
+    }
+
+    // Горизонтальные линии
+    for (float y = startY; y <= bottom; y += cellSize) {
+        drawLine({left, y}, {right, y}, gridColor);
+    }
 }
 
 bool Renderer::drawBodyInspector(Body *body) {
@@ -207,26 +228,56 @@ bool Renderer::drawBodyInspector(Body *body) {
 
     if (ImGui::Begin("Body inspector", nullptr, flags)) {
         if (body == nullptr) {
-            ImGui::TextWrapped("Select body (right mouse button)");
+            ImGui::TextWrapped(
+                "Select body (right mouse button).\nOn pause: drag with LMB; "
+                "Q/E to rotate.");
         } else {
-            ImGui::InputFloat("Mass", &body->mass, 1.0f, 5.0f, "%.2f");
-            body->mass = std::max(0.0f, body->mass);
-            body->updateMass();
-            ImGui::Text("Moment of inertia: %.1f", body->momentOfInertia);
+            if (ImGui::CollapsingHeader("Transform",
+                                        ImGuiTreeNodeFlags_DefaultOpen)) {
+                ImGui::PushItemWidth(130.0f);
+                ImGui::InputFloat("Position X", &body->position.x);
+                ImGui::InputFloat("Position Y", &body->position.y);
 
-            ImGui::InputFloat("Friction", &body->friction, 0.01f, 0.1f, "%.2f");
-            body->friction = std::clamp(body->friction, 0.0f, 1.0f);
+                float aorInDegrees =
+                    (body->angleOfRotation * 180) / std::numbers::pi;
+                ImGui::InputFloat("Rotation (deg)", &aorInDegrees);
+                body->angleOfRotation = (aorInDegrees * std::numbers::pi) / 180;
+                ImGui::PopItemWidth();
+            }
 
-            ImGui::InputFloat("Restitution", &body->restitution, 0.01f, 0.1f,
-                              "%.2f");
-            body->restitution = std::clamp(body->restitution, 0.0f, 1.0f);
+            if (ImGui::CollapsingHeader("Physics",
+                                        ImGuiTreeNodeFlags_DefaultOpen)) {
+                ImGui::InputFloat("Mass", &body->mass, 1.0f, 5.0f, "%.2f");
+                body->mass = std::max(0.0f, body->mass);
+                body->updateMass();
 
-            ImGui::Text("Velocity: %.2f, %.2f", body->velocity.x,
-                        body->velocity.y);
+                ImGui::InputFloat("Friction", &body->friction, 0.01f, 0.1f,
+                                  "%.2f");
+                body->friction = std::clamp(body->friction, 0.0f, 1.0f);
 
-            ImGui::Text("Angular velocity: %.2f", body->angularVelocity);
-            if (ImGui::Button("Delete body")) {
-                deleteRequested = true;
+                ImGui::InputFloat("Restitution", &body->restitution, 0.01f,
+                                  0.1f, "%.2f");
+                body->restitution = std::clamp(body->restitution, 0.0f, 1.0f);
+            }
+
+            if (ImGui::CollapsingHeader("Appearance",
+                                        ImGuiTreeNodeFlags_DefaultOpen)) {
+                if (ImGui::ColorEdit3("Body color", newColor)) {
+                    body->setColor(newColor);
+                }
+            }
+
+            if (ImGui::CollapsingHeader("Statistics",
+                                        ImGuiTreeNodeFlags_DefaultOpen)) {
+                ImGui::Text("Moment of inertia: %.1f", body->momentOfInertia);
+                ImGui::Text("Velocity: %.2f, %.2f", body->velocity.x,
+                            body->velocity.y);
+
+                ImGui::Text("Angular velocity: %.2f (rad/s)",
+                            body->angularVelocity);
+                if (ImGui::Button("Delete body")) {
+                    deleteRequested = true;
+                }
             }
         }
     }
@@ -237,7 +288,7 @@ bool Renderer::drawBodyInspector(Body *body) {
 }
 
 void Renderer::drawImGuiPanel(bool &pause, bool &debugDraw, World &world,
-                              float fixedDt) {
+                              bool &grid, float fixedDt) {
     const ImVec2 windowSize = ImGui::GetIO().DisplaySize;
 
     ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
@@ -262,6 +313,7 @@ void Renderer::drawImGuiPanel(bool &pause, bool &debugDraw, World &world,
         }
 
         ImGui::Checkbox("Debug draw", &debugDraw);
+        ImGui::Checkbox("Grid", &grid);
 
         ImGui::InputFloat("Gravity Y", &world.gravity.y, 10.0f, 100.0f, "%.0f");
         world.gravity.y = std::clamp(world.gravity.y, -2000.0f, 2000.0f);
@@ -272,83 +324,101 @@ void Renderer::drawImGuiPanel(bool &pause, bool &debugDraw, World &world,
 
         ImGui::Text("Bodies");
 
-        if (ImGui::Button("Circle")) {
+        const float gap = ImGui::GetStyle().ItemSpacing.x;
+        const float width = (ImGui::GetContentRegionAvail().x - gap) * 0.5f;
+        const ImVec2 tileSize{width, 34.0f};
+
+        if (ImGui::Button("Circle", tileSize)) {
             selected = true;
             shapeId = 0;
         }
 
         ImGui::SameLine();
 
-        if (ImGui::Button("Box")) {
+        if (ImGui::Button("Box", tileSize)) {
             selected = true;
             shapeId = 1;
         }
 
+        ImGui::Separator();
+
         if (selected) {
-            ImGui::InputFloat("Mass", &bodyForCreate.mass, 1.0f, 5.0f, "%.2f");
-            bodyForCreate.mass = std::max(0.0f, bodyForCreate.mass);
+            if (ImGui::CollapsingHeader("Physics",
+                                        ImGuiTreeNodeFlags_DefaultOpen)) {
+                ImGui::InputFloat("Mass", &bodyForCreate.mass, 1.0f, 5.0f,
+                                  "%.2f");
+                bodyForCreate.mass = std::max(0.0f, bodyForCreate.mass);
+                ImGui::InputFloat("Restitution", &bodyForCreate.restitution, 0.01f, 0.1f,
+                                  "%.2f");
+                bodyForCreate.restitution =
+                    std::clamp(bodyForCreate.restitution, 0.0f, 1.0f);
 
-            ImGui::ColorEdit3("Body color", bodyForCreate.color);
-
-            ImGui::InputFloat("Restitution", &bodyForCreate.restitution, 0.01f,
-                              0.1f, "%.2f");
-            bodyForCreate.restitution =
-                std::clamp(bodyForCreate.restitution, 0.0f, 1.0f);
-
-            ImGui::InputFloat("Friction", &bodyForCreate.friction, 0.01f, 0.1f,
-                              "%.2f");
-            bodyForCreate.friction =
-                std::clamp(bodyForCreate.friction, 0.0f, 1.0f);
-
-            if (shapeId == 0) {
-                ImGui::InputFloat("Radius", &bodyForCreate.radius, 1.0f, 5.0f,
-                                  "%.1f");
-                bodyForCreate.radius = std::max(1.0f, bodyForCreate.radius);
-
-                bodyForCreate.shape = CircleShape(bodyForCreate.radius);
-            } else if (shapeId == 1) {
-                ImGui::InputFloat("Height", &bodyForCreate.height, 1.0f, 5.0f,
-                                  "%.1f");
-                bodyForCreate.height = std::max(1.0f, bodyForCreate.height);
-
-                ImGui::InputFloat("Width", &bodyForCreate.width, 1.0f, 5.0f,
-                                  "%.1f");
-                bodyForCreate.width = std::max(1.0f, bodyForCreate.width);
-
-                bodyForCreate.shape = BoxShape(
-                    {bodyForCreate.width / 2.0f, bodyForCreate.height / 2.0f});
+                ImGui::InputFloat("Friction", &bodyForCreate.friction, 0.01f,
+                                  0.1f, "%.2f");
+                bodyForCreate.friction =
+                    std::clamp(bodyForCreate.friction, 0.0f, 1.0f);
             }
+
+            if (ImGui::CollapsingHeader("Appearance",
+                                        ImGuiTreeNodeFlags_DefaultOpen)) {
+                ImGui::ColorEdit3("Body color", bodyForCreate.color);
+            }
+
+            if (ImGui::CollapsingHeader("Size",
+                                        ImGuiTreeNodeFlags_DefaultOpen)) {
+                if (shapeId == 0) {
+                    ImGui::InputFloat("Radius", &bodyForCreate.radius, 1.0f,
+                                      5.0f, "%.1f");
+                    bodyForCreate.radius = std::max(1.0f, bodyForCreate.radius);
+
+                    bodyForCreate.shape = CircleShape(bodyForCreate.radius);
+                } else if (shapeId == 1) {
+                    ImGui::InputFloat("Height", &bodyForCreate.height, 1.0f,
+                                      5.0f, "%.1f");
+                    bodyForCreate.height = std::max(1.0f, bodyForCreate.height);
+
+                    ImGui::InputFloat("Width", &bodyForCreate.width, 1.0f, 5.0f,
+                                      "%.1f");
+                    bodyForCreate.width = std::max(1.0f, bodyForCreate.width);
+
+                    bodyForCreate.shape =
+                        BoxShape({bodyForCreate.width / 2.0f,
+                                  bodyForCreate.height / 2.0f});
+                }
+            }
+
             ImGui::Separator();
         }
 
-        ImGui::InputText("Scene name for save", sceneNameSave, 100);
-        std::string pathSave = "saves/";
-        pathSave += sceneNameSave;
-        pathSave += ".json";
+        if (ImGui::CollapsingHeader("Scene manager",
+                                    ImGuiTreeNodeFlags_DefaultOpen)) {
+            ImGui::InputText("##save_load scene", sceneNameSave, 100);
+            std::string path = "saves/";
+            path += sceneNameSave;
+            path += ".json";
 
-        if (ImGui::Button("Save")) {
-            try {
-                world.save(pathSave);
-                errorMessage.clear();
-            } catch (const std::exception &error) {
-                errorMessage = std::string("Saving failed: ") + error.what();
+            if (ImGui::Button("Save")) {
+                try {
+                    world.save(path);
+                    errorMessage.clear();
+                } catch (const std::exception &error) {
+                    errorMessage =
+                        std::string("Saving failed: ") + error.what();
+                }
             }
-        }
-        ImGui::Separator();
 
-        ImGui::InputText("Scene name for load", sceneNameLoad, 100);
-        std::string pathLoad = "saves/";
-        pathLoad += sceneNameLoad;
-        pathLoad += ".json";
-        if (ImGui::Button("Load")) {
-            try {
-                world.load(pathLoad);
-                errorMessage.clear();
-            } catch (const std::exception &error) {
-                errorMessage = std::string("Load failed: ") + error.what();
+            ImGui::SameLine();
+
+            if (ImGui::Button("Load")) {
+                try {
+                    world.load(path);
+                    errorMessage.clear();
+                } catch (const std::exception &error) {
+                    errorMessage = std::string("Load failed: ") + error.what();
+                }
             }
+            ImGui::Separator();
         }
-        ImGui::Separator();
 
         if (!errorMessage.empty()) {
             ImGui::PushStyleColor(ImGuiCol_Text,
@@ -361,40 +431,72 @@ void Renderer::drawImGuiPanel(bool &pause, bool &debugDraw, World &world,
     ImGui::End();
 }
 
+void Renderer::drawStatPanel(float fps, int bodiesCount, int contactsCount,
+                             float K) {
+    const ImVec2 windowSize = ImGui::GetIO().DisplaySize;
+
+    ImGui::SetNextWindowPos(
+        ImVec2(PANEL_WIDTH, windowSize.y - STAT_PANEL_HEIGHT),
+        ImGuiCond_Always);
+    ImGui::SetNextWindowSize(
+        ImVec2(windowSize.x - PANEL_WIDTH - INSPECTOR_WIDTH, STAT_PANEL_HEIGHT),
+        ImGuiCond_Always);
+
+    ImGuiWindowFlags flags =
+        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar;
+
+    if (ImGui::Begin("Statistics", nullptr, flags)) {
+        ImGui::Text("FPS: %.1f \t|\t", fps);
+        ImGui::SameLine();
+        ImGui::Text("Bodies: %d \t|\t", bodiesCount);
+        ImGui::SameLine();
+        ImGui::Text("Contacts: %d \t|\t", contactsCount);
+        ImGui::SameLine();
+        ImGui::Text("Kinetic energy: %.2f kJ \t|\t", K * 0.001f);
+    }
+
+    ImGui::End();
+}
+
+sf::FloatRect Renderer::getSceneRect() const{
+    const auto size = window.getSize();
+    const float w = static_cast<float>(size.x);
+    const float h = static_cast<float>(size.y);
+
+    const float left = showUI ? PANEL_WIDTH : 0.0f;
+    const float right = showUI ? INSPECTOR_WIDTH : 0.0f;
+    const float bottom = showUI ? STAT_PANEL_HEIGHT : 0.0f;
+
+    return {{left, 0.0f},
+            {std::max(0.0f, w - left - right), std::max(0.0f, h - bottom)}};
+}
+
 void Renderer::updateSceneView() {
     const auto window_size = window.getSize();
 
     const float width = static_cast<float>(window_size.x);
     const float height = static_cast<float>(window_size.y);
 
-    if (width <= PANEL_WIDTH || height <= 0.0f) {
-        return;
-    }
+    const auto rect = getSceneRect();
 
-    const float sceneWidth = width - PANEL_WIDTH;
+   if (rect.size.x <= 0.0f || rect.size.y <= 0.0f) return;
 
     constexpr float WORLD_WIDTH = 1280.0f;
     constexpr float WORLD_HEIGHT = 720.0f;
 
-    const float scale =
-        std::min(sceneWidth / WORLD_WIDTH, height / WORLD_HEIGHT);
+   const float scale =
+        std::min(rect.size.x / WORLD_WIDTH, rect.size.y / WORLD_HEIGHT);
 
-    sceneView.setCenter({WORLD_WIDTH / 2.0f, WORLD_HEIGHT / 2.0f});
-
-    sceneView.setSize({sceneWidth / scale, height / scale});
-
-    // Viewport задаётся долями размера окна, а не пикселями.
-    sceneView.setViewport(
-        sf::FloatRect({PANEL_WIDTH / width, 0.0f}, {sceneWidth / width, 1.0f}));
+   sceneView.setCenter({WORLD_WIDTH * 0.5f, WORLD_HEIGHT * 0.5f});
+   sceneView.setSize({rect.size.x / scale, rect.size.y / scale});
+   sceneView.setViewport({{rect.position.x / width, rect.position.y / height},
+                          {rect.size.x / width, rect.size.y / height}});
 }
 
 bool Renderer::isMouseInScene() const {
-    const auto pos = sf::Mouse::getPosition(window);
-    const auto size = window.getSize();
-
-    return pos.x >= PANEL_WIDTH &&
-           pos.x < static_cast<int>(size.x) - INSPECTOR_WIDTH && pos.y >= 0 &&
-           pos.y < static_cast<int>(size.y);
+    return getSceneRect().contains(
+        sf::Vector2f(sf::Mouse::getPosition(window)));
 }
 
 Body Renderer::GetBodyForCreate() const {
@@ -403,11 +505,57 @@ Body Renderer::GetBodyForCreate() const {
     body.setMass(bodyForCreate.mass);
     body.restitution = bodyForCreate.restitution;
     body.friction = bodyForCreate.friction;
-    body.color.r = static_cast<std::uint8_t>(bodyForCreate.color[0] * 255.0f);
-    body.color.g = static_cast<std::uint8_t>(bodyForCreate.color[1] * 255.0f);
-    body.color.b = static_cast<std::uint8_t>(bodyForCreate.color[2] * 255.0f);
+    body.setColor(bodyForCreate.color);
+    body.angleOfRotation = bodyForCreate.angle;
 
     return body;
 }
 
 bool Renderer::IsSelect() const { return selected; }
+
+void Renderer::setupImGuiStyle() {
+    ImGui::StyleColorsDark();
+
+    ImGuiStyle &style = ImGui::GetStyle();
+
+    // Скругления
+    style.WindowRounding = 5.0f;
+    style.FrameRounding = 4.0f;
+    style.GrabRounding = 4.0f;
+    style.PopupRounding = 5.0f;
+    style.ScrollbarRounding = 4.0f;
+
+    // Отступы
+    style.WindowPadding = ImVec2(10, 10);
+    style.FramePadding = ImVec2(8, 5);
+    style.ItemSpacing = ImVec2(8, 8);
+    style.ItemInnerSpacing = ImVec2(6, 4);
+
+    // Границы
+    style.WindowBorderSize = 1.0f;
+    style.FrameBorderSize = 0.0f;
+
+    // Цвета
+    ImVec4 *colors = style.Colors;
+
+    colors[ImGuiCol_WindowBg] = ImVec4(0.12f, 0.13f, 0.16f, 1.0f);
+
+    colors[ImGuiCol_FrameBg] = ImVec4(0.19f, 0.21f, 0.25f, 1.0f);
+
+    colors[ImGuiCol_Button] = ImVec4(0.20f, 0.24f, 0.30f, 1.0f);
+
+    colors[ImGuiCol_ButtonHovered] = ImVec4(0.28f, 0.40f, 0.60f, 1.0f);
+
+    colors[ImGuiCol_ButtonActive] = ImVec4(0.23f, 0.35f, 0.55f, 1.0f);
+
+    colors[ImGuiCol_Border] = ImVec4(0.23f, 0.25f, 0.29f, 1.0f);
+
+    // Шрифт
+    ImGuiIO &io = ImGui::GetIO();
+    io.Fonts->Clear();
+    io.Fonts->AddFontFromFileTTF("assets/Roboto-Regular.ttf", 16.0f);
+    ImGui::SFML::UpdateFontTexture();
+}
+
+void Renderer::rotE() { bodyForCreate.angle += 0.05; }
+void Renderer::rotQ() { bodyForCreate.angle -= 0.05; }
