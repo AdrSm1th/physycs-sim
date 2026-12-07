@@ -32,7 +32,7 @@ Renderer::~Renderer() { ImGui::SFML::Shutdown(); }
 
 bool Renderer::isOpen() { return window.isOpen(); }
 
-Input Renderer::pollEvent() {
+Input Renderer::pollEvent(const Tools &tools) {
     Input in;
 
     while (const std::optional event = window.pollEvent()) {
@@ -81,6 +81,9 @@ Input Renderer::pollEvent() {
         if (const auto *mousePressed =
                 event->getIf<sf::Event::MouseButtonPressed>()) {
             if (mousePressed->button == sf::Mouse::Button::Left) {
+                if (tools.getMove()) {
+                    in.selectQuery = true;
+                }
                 in.mousePressed = true;
             } else if (mousePressed->button == sf::Mouse::Button::Right) {
                 in.selectQuery = true;
@@ -180,6 +183,42 @@ void Renderer::drawArrow(Vec2 start, Vec2 end, float headLen, sf::Color color) {
     drawLine(end, end + right, color);
 }
 
+void Renderer::drawSpring(Vec2 from, Vec2 to, sf::Color color) {
+    constexpr int zigzagPoints = 12;
+    constexpr float maxHalfWidth = 5.0f;
+
+    drawPoint(from, 3.0f, color);  // якорь
+
+    Vec2 delta = to - from;
+    float length = delta.length();
+    if (length < 1e-5f) return;
+
+    Vec2 normal = delta / length;
+    Vec2 side = {-normal.y, normal.x};
+
+    // ѕо 10% длины с каждого конца оставл€ем пр€мыми.
+    Vec2 start = from + delta * 0.1f;
+    Vec2 end = to - delta * 0.1f;
+    float halfWidth = std::min(maxHalfWidth, length * 0.1f);
+
+    drawLine(from, start, color);
+
+    Vec2 prev = start;
+    for (int i = 1; i <= zigzagPoints; ++i) {
+        float t = static_cast<float>(i) / (zigzagPoints + 1);
+        Vec2 point = start + (end - start) * t;
+
+        // ЌечЄтные вершины сдвигаем в одну сторону, чЄтные Ч в другую.
+        point += side * (i % 2 == 1 ? halfWidth : -halfWidth);
+
+        drawLine(prev, point, color);
+        prev = point;
+    }
+
+    drawLine(prev, end, color);
+    drawLine(end, to, color);
+}
+
 Vec2 Renderer::getMouseWorldPos() {
     auto mousePosPixel = sf::Mouse::getPosition(window);
 
@@ -238,8 +277,14 @@ bool Renderer::drawBodyInspector(Body *body) {
                 ImGui::InputFloat("Position X", &body->position.x);
                 ImGui::InputFloat("Position Y", &body->position.y);
 
-                float aorInDegrees =
-                    (body->angleOfRotation * 180) / std::numbers::pi;
+                float aorInDegrees = std::fmod(
+                    body->angleOfRotation * 180.f / std::numbers::pi_v<float>,
+                    360.f);
+
+                if (aorInDegrees < 0) {
+                    aorInDegrees += 360;
+                }
+
                 ImGui::InputFloat("Rotation (deg)", &aorInDegrees);
                 body->angleOfRotation = (aorInDegrees * std::numbers::pi) / 180;
                 ImGui::PopItemWidth();
@@ -288,7 +333,7 @@ bool Renderer::drawBodyInspector(Body *body) {
 }
 
 void Renderer::drawImGuiPanel(bool &pause, bool &debugDraw, World &world,
-                              bool &grid, float fixedDt) {
+                              bool &grid, float fixedDt, Tools &tools) {
     const ImVec2 windowSize = ImGui::GetIO().DisplaySize;
 
     ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
@@ -320,36 +365,63 @@ void Renderer::drawImGuiPanel(bool &pause, bool &debugDraw, World &world,
         ImGui::InputFloat("Gravity X", &world.gravity.x, 10.0f, 100.0f, "%.0f");
         world.gravity.x = std::clamp(world.gravity.x, -2000.0f, 2000.0f);
 
-        ImGui::Separator();
-
-        ImGui::Text("Bodies");
-
         const float gap = ImGui::GetStyle().ItemSpacing.x;
-        const float width = (ImGui::GetContentRegionAvail().x - gap) * 0.5f;
-        const ImVec2 tileSize{width, 34.0f};
-
-        if (ImGui::Button("Circle", tileSize)) {
-            selected = true;
-            shapeId = 0;
-        }
-
-        ImGui::SameLine();
-
-        if (ImGui::Button("Box", tileSize)) {
-            selected = true;
-            shapeId = 1;
-        }
+        const float widthShape =
+            (ImGui::GetContentRegionAvail().x - gap) * 0.5f;
+        const float widthTools =
+            (ImGui::GetContentRegionAvail().x - 2 * gap) / 3.0f;
+        const ImVec2 tileSizeShape{widthShape, 34.0f};
+        const ImVec2 tileSizeTools{widthTools, 34.0f};
 
         ImGui::Separator();
 
-        if (selected) {
+        if (ImGui::CollapsingHeader("Tools", ImGuiTreeNodeFlags_DefaultOpen)) {
+            if (ImGui::Button("Create", tileSizeTools)) {
+                tools.pick(CREATE);
+            }
+
+            ImGui::SameLine();
+
+            if (ImGui::Button("Move", tileSizeTools)) {
+                tools.pick(MOVE);
+            }
+
+            ImGui::SameLine();
+
+            if (ImGui::Button("Spring", tileSizeTools)) {
+                tools.pick(SPRING);
+            }
+
+            if (tools.getCreate()) {
+                if (ImGui::Button("Circle", tileSizeShape)) {
+                    selected = true;
+                    tools.pick(CREATE);
+                    shapeId = 0;
+                }
+
+                ImGui::SameLine();
+
+                if (ImGui::Button("Box", tileSizeShape)) {
+                    selected = true;
+                    tools.pick(CREATE);
+                    shapeId = 1;
+                }
+            }
+
+            if (tools.getSpring()) {
+                ImGui::InputFloat("Stiffness (N/m)", &springForCreate.stiffness,
+                                  1.0f, 10.0f, "%.0f");
+            }
+        }
+
+        if (selected && tools.getCreate()) {
             if (ImGui::CollapsingHeader("Physics",
                                         ImGuiTreeNodeFlags_DefaultOpen)) {
                 ImGui::InputFloat("Mass", &bodyForCreate.mass, 1.0f, 5.0f,
                                   "%.2f");
                 bodyForCreate.mass = std::max(0.0f, bodyForCreate.mass);
-                ImGui::InputFloat("Restitution", &bodyForCreate.restitution, 0.01f, 0.1f,
-                                  "%.2f");
+                ImGui::InputFloat("Restitution", &bodyForCreate.restitution,
+                                  0.01f, 0.1f, "%.2f");
                 bodyForCreate.restitution =
                     std::clamp(bodyForCreate.restitution, 0.0f, 1.0f);
 
@@ -459,7 +531,7 @@ void Renderer::drawStatPanel(float fps, int bodiesCount, int contactsCount,
     ImGui::End();
 }
 
-sf::FloatRect Renderer::getSceneRect() const{
+sf::FloatRect Renderer::getSceneRect() const {
     const auto size = window.getSize();
     const float w = static_cast<float>(size.x);
     const float h = static_cast<float>(size.y);
@@ -480,18 +552,18 @@ void Renderer::updateSceneView() {
 
     const auto rect = getSceneRect();
 
-   if (rect.size.x <= 0.0f || rect.size.y <= 0.0f) return;
+    if (rect.size.x <= 0.0f || rect.size.y <= 0.0f) return;
 
     constexpr float WORLD_WIDTH = 1280.0f;
     constexpr float WORLD_HEIGHT = 720.0f;
 
-   const float scale =
+    const float scale =
         std::min(rect.size.x / WORLD_WIDTH, rect.size.y / WORLD_HEIGHT);
 
-   sceneView.setCenter({WORLD_WIDTH * 0.5f, WORLD_HEIGHT * 0.5f});
-   sceneView.setSize({rect.size.x / scale, rect.size.y / scale});
-   sceneView.setViewport({{rect.position.x / width, rect.position.y / height},
-                          {rect.size.x / width, rect.size.y / height}});
+    sceneView.setCenter({WORLD_WIDTH * 0.5f, WORLD_HEIGHT * 0.5f});
+    sceneView.setSize({rect.size.x / scale, rect.size.y / scale});
+    sceneView.setViewport({{rect.position.x / width, rect.position.y / height},
+                           {rect.size.x / width, rect.size.y / height}});
 }
 
 bool Renderer::isMouseInScene() const {
@@ -510,6 +582,8 @@ Body Renderer::GetBodyForCreate() const {
 
     return body;
 }
+
+Spring Renderer::GetSpringForCreate() const { return springForCreate; }
 
 bool Renderer::IsSelect() const { return selected; }
 

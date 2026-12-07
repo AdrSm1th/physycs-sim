@@ -25,6 +25,8 @@
     <ClCompile Include="src\main.cpp" />
     <ClCompile Include="src\PhysycsMath.cpp" />
     <ClCompile Include="src\Renderer.cpp" />
+    <ClCompile Include="src\Spring.cpp" />
+    <ClCompile Include="src\Tools.cpp" />
     <ClCompile Include="src\Vec2.cpp" />
     <ClCompile Include="src\Vec2Tests.cpp" />
     <ClCompile Include="src\World.cpp" />
@@ -36,6 +38,8 @@
     <ClInclude Include="include\Manifold.h" />
     <ClInclude Include="include\PhysycsMath.h" />
     <ClInclude Include="include\Renderer.h" />
+    <ClInclude Include="include\Spring.h" />
+    <ClInclude Include="include\Tools.h" />
     <ClInclude Include="include\Vec2Tests.h" />
     <ClInclude Include="include\Vec2.h" />
     <ClInclude Include="include\World.h" />

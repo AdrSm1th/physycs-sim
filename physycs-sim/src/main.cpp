@@ -43,8 +43,14 @@ int WinMain() {
     Vec2 dragOffset{};
 
     Vec2 aimStartPos;
+
+    Tools tools;
+
+    Spring spring;
+    int step = 1;
+
     while (renderer.isOpen()) {
-        Input in = renderer.pollEvent();
+        Input in = renderer.pollEvent(tools);
 
         if (in.toggleDebug) {
             debugDraw = !debugDraw;
@@ -82,21 +88,47 @@ int WinMain() {
             }
         }
 
-        if (!pause || draggedBodyIndex != world.selectedBodyIndex) {
+        if (draggedBodyIndex != world.selectedBodyIndex) {
             draggedBodyIndex = -1;
         }
 
         if (in.mousePressed && canUseScene) {
             const int idx = world.selectedBodyIndex;
 
-            if (pause && idx >= 0 &&
+            if (tools.getMove() && idx >= 0 &&
                 world.containsPoint(idx, in.mouseWorldPos)) {
                 draggedBodyIndex = idx;
                 dragOffset = in.mouseWorldPos - world.bodies[idx].position;
+                world.bodies[idx].drag();
                 isAiming = false;
-            } else if (renderer.IsSelect()) {
+            } else if (renderer.IsSelect() && tools.getCreate()) {
                 isAiming = true;
                 aimStartPos = in.mouseWorldPos;
+            } else if (tools.getSpring()) {
+                if (step == 1) {
+                    spring = renderer.GetSpringForCreate();
+                    step++;
+                    spring.setAttacmentPoint(in.mouseWorldPos);
+                } else if (step == 2) {
+                    int bodyId = -1;
+
+                    for (int i = static_cast<int>(world.bodies.size()) - 1;
+                         i >= 0; --i) {
+                        if (world.containsPoint(i, in.mouseWorldPos)) {
+                            bodyId = i;
+                            break;
+                        }
+                    }
+
+                    if (bodyId != -1) {
+                        spring.setTetheredBody(world.bodies[bodyId], bodyId);
+                        world.addSpring(spring);
+                    }
+
+                    step = 1;
+                    Spring s;
+                    spring = s;
+                }
             }
         }
 
@@ -130,6 +162,10 @@ int WinMain() {
                 newBody.velocity = dragVec * 2.0f;
 
                 world.addBody(newBody);
+            }
+
+            if (draggedBodyIndex != -1) {
+                world.bodies[draggedBodyIndex].dragged = false;
             }
 
             draggedBodyIndex = -1;
@@ -173,7 +209,8 @@ int WinMain() {
         renderer.beginFrame(elapsed);
 
         if (renderer.showUI) {
-            renderer.drawImGuiPanel(pause, debugDraw, world, grid, FIXED_DT);
+            renderer.drawImGuiPanel(pause, debugDraw, world, grid, FIXED_DT,
+                                    tools);
             Body *selectedBody = world.selectedBodyIndex != -1
                                      ? &world.bodies[world.selectedBodyIndex]
                                      : nullptr;
@@ -207,6 +244,11 @@ int WinMain() {
                                sf::Color::Green);
         }
 
+        if (tools.getSpring() && step == 2) {
+            renderer.drawLine(spring.getAttachmentPoint(), in.mouseWorldPos,
+                              sf::Color::White);
+        }
+
         for (int i = 0; i < world.bodies.size(); i++) {
             const Body &body = world.bodies[i];
             const bool highlighted = i == world.selectedBodyIndex;
@@ -229,6 +271,12 @@ int WinMain() {
                                   body.position + body.velocity * 0.1f,
                                   sf::Color::Red);
             }
+        }
+
+        for (const Spring &spring : world.springs) {
+            renderer.drawSpring(spring.getAttachmentPoint(),
+                                world.bodies[spring.getTetheredBody()].position,
+                                sf::Color::White);
         }
 
         if (debugDraw) {

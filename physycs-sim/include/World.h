@@ -4,14 +4,17 @@
 
 #include "Body.h"
 #include "Manifold.h"
+#include "Spring.h"
 
 struct World {
     std::vector<Body> bodies;
+    std::vector<Spring> springs;
     Vec2 gravity;
     std::vector<Manifold> contacts;
     int selectedBodyIndex = -1;
 
     void addBody(const Body& b);
+    void addSpring(const Spring& s);
     void step(float dt);
     void reset();
     void setupScene();

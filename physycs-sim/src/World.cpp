@@ -29,6 +29,8 @@ constexpr float V_THRESHOLD = 10.0f;
 
 void World::addBody(const Body& b) { bodies.push_back(b); }
 
+void World::addSpring(const Spring& s) { springs.push_back(s); }
+
 void World::step(float dt) {
     float maxSpeed = 0.0f;
     for (Body& b : bodies) {
@@ -53,8 +55,15 @@ void World::step(float dt) {
 }
 
 void World::stepInternal(float dt) {
+    for (const Spring& s : springs) {
+        bodies[s.getTetheredBody()].applyForce(
+            bodies[s.getTetheredBody()].computePower(s));
+    }
+
     for (Body& b : bodies) {
-        b.integrate(dt, gravity);
+        if (!b.dragged) {
+            b.integrate(dt, gravity);
+        }
     }
 
     contacts.clear();
@@ -324,7 +333,18 @@ void World::removeBody(int index) {
         return;
     }
 
+    std::erase_if(springs, [index](const Spring& spring) {
+        return spring.getTetheredBody() == index;
+    });
+
     bodies.erase(bodies.begin() + index);
+
+    for (Spring& spring : springs) {
+        int id = spring.getTetheredBody();
+        if (id > index) {
+            spring.setTetheredBodyIndex(id - 1);
+        }
+    }
 
     selectedBodyIndex = -1;
     contacts.clear();

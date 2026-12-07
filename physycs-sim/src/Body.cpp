@@ -105,3 +105,22 @@ void Body::setColor(const float newColor[3]) {
     color.g = static_cast<std::uint8_t>(newColor[1] * 255.0f);
     color.b = static_cast<std::uint8_t>(newColor[2] * 255.0f);
 }
+
+void Body::drag() {
+    dragged = true;
+    velocity = {0, 0};
+    angularVelocity = 0;
+}
+
+Vec2 Body::computePower(const Spring &spring) {
+    Vec2 d = position - spring.getAttachmentPoint();
+
+    float length = d.length();
+    if (length <= 1e-6) {
+        return {0, 0};
+    }
+
+    Vec2 n = d / length;
+
+    return n * (- spring.stiffness * (length - spring.getNatureLength()));
+}

@@ -3,8 +3,10 @@
 #include <SFML/Graphics.hpp>
 #include <string>
 
+#include "Tools.h"
 #include "Vec2.h"
 #include "World.h"
+#include "Spring.h"
 
 struct Input {
     bool toggleDebug = false;
@@ -43,22 +45,25 @@ class Renderer {
              unsigned int fpsLimit);
     ~Renderer();
     bool isOpen();
-    Input pollEvent();
+    Input pollEvent(const Tools &tools);
     void beginFrame(sf::Time elapsed);
-    void drawCircle(Vec2 pos, float radius, sf::Color color, bool highlighted = false);
+    void drawCircle(Vec2 pos, float radius, sf::Color color,
+                    bool highlighted = false);
     void drawBox(Vec2 pos, Vec2 halfExterns, sf::Color color, float angle,
                  bool highlighted = false);
     void endFrame();
     void drawLine(Vec2 from, Vec2 to, sf::Color color);
     void drawPoint(Vec2 pos, float radius, sf::Color color);
     void drawArrow(Vec2 start, Vec2 end, float headLen, sf::Color color);
+    void drawSpring(Vec2 from, Vec2 to, sf::Color color);
     void drawGrid();
     Vec2 getMouseWorldPos();
     void drawImGuiPanel(bool &pause, bool &debugDraw, World &world, bool &grid,
-                        float fixedDt);
+                        float fixedDt, Tools &tools);
     void drawStatPanel(float fps, int bodiesCount, int contactsCount, float K);
     bool isMouseInScene() const;
     Body GetBodyForCreate() const;
+    Spring GetSpringForCreate() const;
     bool IsSelect() const;
     bool drawBodyInspector(Body *body);
     void rotE();
@@ -75,6 +80,7 @@ class Renderer {
     sf::RenderWindow window;
     sf::Font font;
     BodyForCreate bodyForCreate;
+    Spring springForCreate;
     bool selected = false;
     int shapeId = 0;
     char sceneNameSave[100] = {};

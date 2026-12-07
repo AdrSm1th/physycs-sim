@@ -3,6 +3,7 @@
 #include <SFML/Graphics.hpp>
 #include <variant>
 
+#include "Spring.h"
 #include "Vec2.h"
 
 struct CircleShape {
@@ -14,6 +15,8 @@ struct BoxShape {
 };
 
 using Shape = std::variant<CircleShape, BoxShape>;
+
+class Spring;
 
 struct Body {
     Vec2 position;
@@ -28,6 +31,7 @@ struct Body {
     float angularVelocity;
     float momentOfInertia;
     float invMomentOfInertia;
+    bool dragged = false;
 
     sf::Color color;
 
@@ -42,7 +46,10 @@ struct Body {
     void setMass(float newMass);
     void updateMass();
     void setColor(const float newColor[3]);
+    void drag();
+    Vec2 computePower(const Spring& spring);
 
-    private:
-    void Init(Vec2 pos, Vec2 v, Vec2 a, float m, Shape s, float e, float nu, float theta, float w, sf::Color col);
+   private:
+    void Init(Vec2 pos, Vec2 v, Vec2 a, float m, Shape s, float e, float nu,
+              float theta, float w, sf::Color col);
 };
