@@ -7,6 +7,7 @@
 #include "Vec2.h"
 #include "World.h"
 #include "Spring.h"
+#include "Camera2D.h"
 
 struct Input {
     bool toggleDebug = false;
@@ -18,6 +19,11 @@ struct Input {
 
     bool mousePressed = false;
     bool mouseReleased = false;
+
+    bool middleMousePressed = false;
+    bool middleMouseReleased = false;
+    bool middleMouseDown = false;
+    float scrollDelta = 0.0f;
 
     bool rotationE = false;
     bool rotationQ = false;
@@ -68,6 +74,7 @@ class Renderer {
     bool drawBodyInspector(Body *body);
     void rotE();
     void rotQ();
+    Camera2D &getCamera();
 
     bool showUI = true;
 
@@ -76,7 +83,7 @@ class Renderer {
     static constexpr float INSPECTOR_WIDTH = 250.0f;
     static constexpr float STAT_PANEL_HEIGHT = 40.0f;
 
-    sf::View sceneView;
+    Camera2D camera;
     sf::RenderWindow window;
     sf::Font font;
     BodyForCreate bodyForCreate;
@@ -91,6 +98,6 @@ class Renderer {
     float highlightSize = 4.0f;
 
     sf::FloatRect getSceneRect() const;
-    void updateSceneView();
+    //void updateSceneView();
     void setupImGuiStyle();
 };

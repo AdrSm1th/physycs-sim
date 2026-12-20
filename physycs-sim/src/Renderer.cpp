@@ -3,7 +3,6 @@
 #include <imgui-SFML.h>
 #include <imgui.h>
 
-#include <SFML/OpenGL.hpp>
 #include <algorithm>
 #include <numbers>
 #include <stdexcept>
@@ -20,6 +19,9 @@ Renderer::Renderer(unsigned int width, unsigned int height,
 
     assert(ImGui::GetCurrentContext() != nullptr &&
            "Context missing immediately after Init");
+
+    camera.resize(getSceneRect());
+    camera.setViewport(getSceneRect(), window.getSize());
 
     if (!font.openFromFile("assets/Insight Sans SSi.ttf")) {
         throw std::runtime_error("Font not loaded");
@@ -87,6 +89,8 @@ Input Renderer::pollEvent(const Tools &tools) {
                 in.mousePressed = true;
             } else if (mousePressed->button == sf::Mouse::Button::Right) {
                 in.selectQuery = true;
+            } else if (mousePressed->button == sf::Mouse::Button::Middle) {
+                in.middleMousePressed = true;
             }
         }
 
@@ -94,12 +98,24 @@ Input Renderer::pollEvent(const Tools &tools) {
                 event->getIf<sf::Event::MouseButtonReleased>()) {
             if (mouseReleased->button == sf::Mouse::Button::Left) {
                 in.mouseReleased = true;
+            } else if (mouseReleased->button == sf::Mouse::Button::Middle) {
+                in.middleMouseReleased = true;
+            }
+        }
+
+        if (const auto *scroll =
+                event->getIf<sf::Event::MouseWheelScrolled>()) {
+            if (scroll->wheel == sf::Mouse::Wheel::Vertical) {
+                in.scrollDelta += scroll->delta;
             }
         }
     }
 
-    updateSceneView();
+    // updateSceneView();
     in.mouseWorldPos = getMouseWorldPos();
+
+    in.middleMouseDown = sf::Mouse::isButtonPressed(sf::Mouse::Button::Middle);
+
     return in;
 }
 
@@ -107,8 +123,12 @@ void Renderer::beginFrame(sf::Time elapsed) {
     window.clear(sf::Color::Black);
 
     ImGui::SFML::Update(window, elapsed);
-    updateSceneView();
-    window.setView(sceneView);
+
+    const auto rect = getSceneRect();
+    camera.resize(rect);
+    camera.setViewport(rect, window.getSize());
+
+    window.setView(camera.getView());
 }
 
 void Renderer::drawCircle(Vec2 pos, float radius, sf::Color color,
@@ -222,7 +242,8 @@ void Renderer::drawSpring(Vec2 from, Vec2 to, sf::Color color) {
 Vec2 Renderer::getMouseWorldPos() {
     auto mousePosPixel = sf::Mouse::getPosition(window);
 
-    auto mousePosCoord = window.mapPixelToCoords(mousePosPixel, sceneView);
+    auto mousePosCoord =
+        window.mapPixelToCoords(mousePosPixel, camera.getView());
 
     return Vec2(mousePosCoord.x, mousePosCoord.y);
 }
@@ -230,8 +251,8 @@ Vec2 Renderer::getMouseWorldPos() {
 void Renderer::drawGrid() {
     const sf::Color gridColor(40, 45, 54);
 
-    sf::Vector2f size = sceneView.getSize();
-    sf::Vector2f center = sceneView.getCenter();
+    sf::Vector2f size = camera.getView().getSize();
+    sf::Vector2f center = camera.getView().getCenter();
 
     float left = center.x - size.x / 2.0f;
     float right = center.x + size.x / 2.0f;
@@ -352,9 +373,14 @@ void Renderer::drawImGuiPanel(bool &pause, bool &debugDraw, World &world,
         }
 
         if (pause) {
+            ImGui::SameLine();
             if (ImGui::Button("Step")) {
                 world.step(fixedDt);
             }
+        }
+
+        if (ImGui::Button("Reset camera")) {
+            camera.reset();
         }
 
         ImGui::Checkbox("Debug draw", &debugDraw);
@@ -544,27 +570,28 @@ sf::FloatRect Renderer::getSceneRect() const {
             {std::max(0.0f, w - left - right), std::max(0.0f, h - bottom)}};
 }
 
-void Renderer::updateSceneView() {
-    const auto window_size = window.getSize();
-
-    const float width = static_cast<float>(window_size.x);
-    const float height = static_cast<float>(window_size.y);
-
-    const auto rect = getSceneRect();
-
-    if (rect.size.x <= 0.0f || rect.size.y <= 0.0f) return;
-
-    constexpr float WORLD_WIDTH = 1280.0f;
-    constexpr float WORLD_HEIGHT = 720.0f;
-
-    const float scale =
-        std::min(rect.size.x / WORLD_WIDTH, rect.size.y / WORLD_HEIGHT);
-
-    sceneView.setCenter({WORLD_WIDTH * 0.5f, WORLD_HEIGHT * 0.5f});
-    sceneView.setSize({rect.size.x / scale, rect.size.y / scale});
-    sceneView.setViewport({{rect.position.x / width, rect.position.y / height},
-                           {rect.size.x / width, rect.size.y / height}});
-}
+// void Renderer::updateSceneView() {
+//     const auto window_size = window.getSize();
+//
+//     const float width = static_cast<float>(window_size.x);
+//     const float height = static_cast<float>(window_size.y);
+//
+//     const auto rect = getSceneRect();
+//
+//     if (rect.size.x <= 0.0f || rect.size.y <= 0.0f) return;
+//
+//     constexpr float WORLD_WIDTH = 1280.0f;
+//     constexpr float WORLD_HEIGHT = 720.0f;
+//
+//     const float scale =
+//         std::min(rect.size.x / WORLD_WIDTH, rect.size.y / WORLD_HEIGHT);
+//
+//     sceneView.setCenter({WORLD_WIDTH * 0.5f, WORLD_HEIGHT * 0.5f});
+//     sceneView.setSize({rect.size.x / scale, rect.size.y / scale});
+//     sceneView.setViewport({{rect.position.x / width, rect.position.y /
+//     height},
+//                            {rect.size.x / width, rect.size.y / height}});
+// }
 
 bool Renderer::isMouseInScene() const {
     return getSceneRect().contains(
@@ -633,3 +660,5 @@ void Renderer::setupImGuiStyle() {
 
 void Renderer::rotE() { bodyForCreate.angle += 0.05; }
 void Renderer::rotQ() { bodyForCreate.angle -= 0.05; }
+
+Camera2D &Renderer::getCamera() { return camera; }

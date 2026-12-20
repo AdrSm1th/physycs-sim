@@ -13,6 +13,7 @@
 #include "Vec2.h"
 #include "Vec2Tests.h"
 #include "World.h"
+#include "Camera2D.h"
 
 int WinMain() {
 #ifdef _DEBUG
@@ -43,6 +44,9 @@ int WinMain() {
     Vec2 dragOffset{};
 
     Vec2 aimStartPos;
+    Vec2 winStartPos;
+    Vec2 winStartDragPos;
+    bool isPanning = false;
 
     Tools tools;
 
@@ -170,6 +174,24 @@ int WinMain() {
 
             draggedBodyIndex = -1;
             isAiming = false;
+        }
+
+        if (in.middleMousePressed && canUseScene) {
+            winStartDragPos = in.mouseWorldPos;
+            isPanning = true;
+        }
+
+        if (in.middleMouseDown && isPanning) {
+            Vec2 offset = in.mouseWorldPos - winStartDragPos;
+            renderer.getCamera().move({-offset.x, -offset.y});
+        }
+
+        if (in.middleMouseReleased) {
+            isPanning = false;
+        }
+
+        if (in.scrollDelta && canUseScene) {
+            renderer.getCamera().zoomAt(in.scrollDelta);
         }
 
         // if (pause && draggedBodyIndex != 1) {

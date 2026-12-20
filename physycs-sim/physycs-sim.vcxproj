@@ -20,6 +20,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\Body.cpp" />
+    <ClCompile Include="src\Camera2D.cpp" />
     <ClCompile Include="src\Collision.cpp" />
     <ClCompile Include="src\CollisionTests.cpp" />
     <ClCompile Include="src\main.cpp" />
@@ -33,6 +34,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\Body.h" />
+    <ClInclude Include="include\Camera2D.h" />
     <ClInclude Include="include\Collision.h" />
     <ClInclude Include="include\CollisionTests.h" />
     <ClInclude Include="include\Manifold.h" />
