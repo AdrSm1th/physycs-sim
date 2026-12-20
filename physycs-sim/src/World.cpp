@@ -157,6 +157,7 @@ void World::stepInternal(float dt) {
 void World::reset() { setupScene(); }
 
 void World::setupScene() {
+    springs.clear();
     bodies.clear();
     contacts.clear();
 
@@ -403,6 +404,7 @@ void World::save(const std::string& path) const {
 void World::load(const std::string& path) {
     std::vector<Body> loadedBodies;
     Vec2 loadedGravity;
+    springs.clear();
 
     std::ifstream file(path);
     if (!file.is_open()) {
