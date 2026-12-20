@@ -335,12 +335,35 @@ bool Renderer::drawBodyInspector(Body *body) {
 
             if (ImGui::CollapsingHeader("Statistics",
                                         ImGuiTreeNodeFlags_DefaultOpen)) {
-                ImGui::Text("Moment of inertia: %.1f", body->momentOfInertia);
-                ImGui::Text("Velocity: %.2f, %.2f", body->velocity.x,
+                ImGui::Text("Position (%.2f, %.2f)", body->position.x,
+                            body->position.y);
+                ImGui::Text("Velocity %.2f, %.2f", body->velocity.x,
                             body->velocity.y);
-
-                ImGui::Text("Angular velocity: %.2f (rad/s)",
+                ImGui::Text("Speed %.2f", body->velocity.length());
+                ImGui::Text("Angular velocity %.2f (rad/s)",
                             body->angularVelocity);
+                ImGui::Text("Angle %.2f rad", body->angleOfRotation);
+                ImGui::Text("Mass %.2f kg", body->mass);
+                ImGui::Text("Moment of inertia %.1f", body->momentOfInertia);
+
+                ImGui::Separator();
+
+                ImGui::Text("Energy");
+                float te = body->mass * body->velocity.length() *
+                           body->velocity.length() * 0.5f;
+                ImGui::Text("Translational kinetic %.2f", te);
+                float re = body->momentOfInertia * body->angularVelocity *
+                           body->angularVelocity * 0.5f;
+                ImGui::Text("Rotational kinetic %.2f", re);
+                ImGui::Text("Total %.2f", te + re);
+
+                ImGui::Separator();
+
+                ImGui::Text("Momentum");
+                Vec2 lm = body->velocity * body->mass;
+                ImGui::Text("Linear momentum (%.2f, .2f)", lm.x, lm.y);
+                ImGui::Text("Spin angular momentum %.2f", body->angularVelocity * body->momentOfInertia);
+
                 if (ImGui::Button("Delete body")) {
                     deleteRequested = true;
                 }
@@ -354,7 +377,7 @@ bool Renderer::drawBodyInspector(Body *body) {
 }
 
 void Renderer::drawImGuiPanel(bool &pause, bool &debugDraw, World &world,
-                              bool &grid, float fixedDt, Tools &tools) {
+                              bool &grid, float fixedDt, bool &record, double simTime, int recordedSteps,Tools &tools) {
     const ImVec2 windowSize = ImGui::GetIO().DisplaySize;
 
     ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
@@ -382,6 +405,27 @@ void Renderer::drawImGuiPanel(bool &pause, bool &debugDraw, World &world,
         if (ImGui::Button("Reset camera")) {
             camera.reset();
         }
+
+        ImGui::Text("Statistics recording");
+        ImGui::Separator();
+
+        ImGui::Text("Status: %s", record ? "Recording" : "No record");
+        ImGui::Text("Simulation time: %.3f", simTime);
+        ImGui::Text("Recodred steps: %d", recordedSteps);
+
+        ImGui::BeginDisabled(record);
+        if (ImGui::Button("Start")) {
+            record = true;
+        }
+        ImGui::EndDisabled();
+
+        ImGui::BeginDisabled(!record);
+        if (ImGui::Button("Stop")) {
+            record = false;
+        }
+        ImGui::EndDisabled();
+
+        ImGui::Separator();
 
         ImGui::Checkbox("Debug draw", &debugDraw);
         ImGui::Checkbox("Grid", &grid);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vector>
+#include <fstream>
 
 #include "Body.h"
 #include "Manifold.h"
@@ -24,6 +25,7 @@ struct World {
     void removeBody(int index);
     void save(const std::string& path) const;
     void load(const std::string& path);
+    void writeCSV(std::ofstream &file, double simTime) const;
 
    private:
     void stepInternal(float dt);

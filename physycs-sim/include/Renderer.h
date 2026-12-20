@@ -3,11 +3,11 @@
 #include <SFML/Graphics.hpp>
 #include <string>
 
+#include "Camera2D.h"
+#include "Spring.h"
 #include "Tools.h"
 #include "Vec2.h"
 #include "World.h"
-#include "Spring.h"
-#include "Camera2D.h"
 
 struct Input {
     bool toggleDebug = false;
@@ -65,7 +65,8 @@ class Renderer {
     void drawGrid();
     Vec2 getMouseWorldPos();
     void drawImGuiPanel(bool &pause, bool &debugDraw, World &world, bool &grid,
-                        float fixedDt, Tools &tools);
+                        float fixedDt, bool &record, double simTime, int recordedSteps,
+                        Tools &tools);
     void drawStatPanel(float fps, int bodiesCount, int contactsCount, float K);
     bool isMouseInScene() const;
     Body GetBodyForCreate() const;
@@ -98,6 +99,6 @@ class Renderer {
     float highlightSize = 4.0f;
 
     sf::FloatRect getSceneRect() const;
-    //void updateSceneView();
+    // void updateSceneView();
     void setupImGuiStyle();
 };

@@ -4,16 +4,17 @@
 #include <SFML/Graphics.hpp>
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <variant>
 
 #include "Body.h"
+#include "Camera2D.h"
 #include "CollisionTests.h"
 #include "Manifold.h"
 #include "Renderer.h"
 #include "Vec2.h"
 #include "Vec2Tests.h"
 #include "World.h"
-#include "Camera2D.h"
 
 int WinMain() {
 #ifdef _DEBUG
@@ -47,11 +48,17 @@ int WinMain() {
     Vec2 winStartPos;
     Vec2 winStartDragPos;
     bool isPanning = false;
+    bool writeCsv = false;
 
     Tools tools;
 
     Spring spring;
     int step = 1;
+
+    double simulationTime = 0.0l;
+    int recordedSteps = 0;
+
+    std::ofstream data("simulation.csv");
 
     while (renderer.isOpen()) {
         Input in = renderer.pollEvent(tools);
@@ -213,6 +220,11 @@ int WinMain() {
             int steps = 0;
             while (accumulator >= FIXED_DT && steps < MAX_STEPS) {
                 world.step(FIXED_DT);
+                simulationTime += FIXED_DT;
+                if (writeCsv) {
+                    recordedSteps++;
+                    world.writeCSV(data, simulationTime);
+                }
                 accumulator -= FIXED_DT;
                 ++steps;
             }
@@ -223,6 +235,11 @@ int WinMain() {
 
         } else if (in.stepOnce) {
             world.step(FIXED_DT);
+            simulationTime += FIXED_DT;
+            if (writeCsv) {
+                recordedSteps++;
+                world.writeCSV(data, simulationTime);
+            }
         }
 
         float instantFps = 1.f / frameDt;
@@ -232,6 +249,7 @@ int WinMain() {
 
         if (renderer.showUI) {
             renderer.drawImGuiPanel(pause, debugDraw, world, grid, FIXED_DT,
+                                    writeCsv, simulationTime, recordedSteps,
                                     tools);
             Body *selectedBody = world.selectedBodyIndex != -1
                                      ? &world.bodies[world.selectedBodyIndex]

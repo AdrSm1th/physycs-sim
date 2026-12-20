@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <variant>
+#include <fstream>
 
 #include "Body.h"
 #include "Collision.h"
@@ -33,6 +34,7 @@ void World::addSpring(const Spring& s) { springs.push_back(s); }
 
 void World::step(float dt) {
     float maxSpeed = 0.0f;
+
     for (Body& b : bodies) {
         maxSpeed = std::max(maxSpeed, b.velocity.length());
     }
@@ -49,9 +51,9 @@ void World::step(float dt) {
         stepInternal(subDt);
     }
 
-    //for (Body& b : bodies) {
-    //    b.acceleration = {0.0f, 0.0f};
-    //}
+    // for (Body& b : bodies) {
+    //     b.acceleration = {0.0f, 0.0f};
+    // }
 }
 
 void World::stepInternal(float dt) {
@@ -467,4 +469,14 @@ void World::load(const std::string& path) {
     bodies = loadedBodies;
     gravity = loadedGravity;
     selectedBodyIndex = -1;
+}
+
+void World::writeCSV(std::ofstream &file, double simTime) const {
+    for (int i = 0; i < bodies.size(); i++) {
+        file << simTime << "," << i << "," << bodies[i].position.x << ","
+             << bodies[i].position.y << "," << bodies[i].velocity.x << ","
+             << bodies[i].velocity.y << "," << bodies[i].angleOfRotation << ","
+             << bodies[i].angularVelocity << "," << bodies[i].mass << ","
+             << bodies[i].momentOfInertia << "\n";
+    }
 }
