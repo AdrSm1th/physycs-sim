@@ -69,7 +69,7 @@ void Body::integrate(float dt, Vec2 gravity) {
 
 void Body::setMass(float newMass) {
     mass = newMass;
-    invMass = mass > 0.0f ? 1.0f / mass : 0.0f;
+    invMass = mass != 0 ? 1 / mass : 0;
 
     auto *c = std::get_if<CircleShape>(&shape);
     auto *b = std::get_if<BoxShape>(&shape);

@@ -49,9 +49,9 @@ void World::step(float dt) {
         stepInternal(subDt);
     }
 
-    for (Body& b : bodies) {
-        b.acceleration = {0.0f, 0.0f};
-    }
+    //for (Body& b : bodies) {
+    //    b.acceleration = {0.0f, 0.0f};
+    //}
 }
 
 void World::stepInternal(float dt) {
@@ -64,6 +64,8 @@ void World::stepInternal(float dt) {
         if (!b.dragged) {
             b.integrate(dt, gravity);
         }
+
+        b.acceleration = {0.0f, 0.0f};
     }
 
     contacts.clear();
